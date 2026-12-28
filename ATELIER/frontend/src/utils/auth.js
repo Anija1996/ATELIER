@@ -1,6 +1,9 @@
 export function isLoggedIn() {
     try {
-        return Boolean(localStorage.getItem("currentUser"));
+        return Boolean(
+            localStorage.getItem("token") &&
+            localStorage.getItem("currentUser")
+        );
     } catch {
         return false;
     }
@@ -11,5 +14,6 @@ export function requireLogin(navigate, target = "/") {
         navigate("/signin", { state: { from: target } });
         return false;
     }
+
     return true;
 }

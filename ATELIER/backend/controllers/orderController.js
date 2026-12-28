@@ -1,9 +1,10 @@
+
 import Order from "../models/Order.js";
 
 // POST /api/orders
 export const createOrder = async (req, res, next) => {
     try {
-        const { items } = req.body;
+        const { items, delivery, discount = 0 } = req.body;
 
         if (!Array.isArray(items) || items.length === 0) {
             return res.status(400).json({
@@ -12,7 +13,22 @@ export const createOrder = async (req, res, next) => {
             });
         }
 
-        let totalAmount = 0;
+        if (
+            !delivery ||
+            !delivery.email ||
+            !delivery.firstName ||
+            !delivery.lastName ||
+            !delivery.street ||
+            !delivery.city ||
+            !delivery.postal
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Complete delivery details are required"
+            });
+        }
+
+        let subtotal = 0;
 
         for (const item of items) {
             if (
@@ -28,12 +44,33 @@ export const createOrder = async (req, res, next) => {
                 });
             }
 
-            totalAmount += item.quantity * item.price;
+            subtotal += item.quantity * item.price;
         }
+
+        if (
+            !Number.isFinite(discount) ||
+            discount < 0 ||
+            discount > subtotal
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid discount amount"
+            });
+        }
+
+        const discountedSubtotal = subtotal - discount;
+        const tax = discountedSubtotal * 0.085;
+        const shipping = 0;
+        const totalAmount = discountedSubtotal + tax + shipping;
 
         const order = await Order.create({
             userId: req.user._id,
             items,
+            delivery,
+            subtotal,
+            discount,
+            tax,
+            shipping,
             totalAmount
         });
 

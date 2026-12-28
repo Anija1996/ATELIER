@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 const orderSchema = new mongoose.Schema(
@@ -10,9 +9,24 @@ const orderSchema = new mongoose.Schema(
         },
         items: [
             {
+                productId: {
+                    type: Number
+                },
                 name: {
                     type: String,
                     required: true
+                },
+                image: {
+                    type: String,
+                    default: ""
+                },
+                color: {
+                    type: String,
+                    default: ""
+                },
+                size: {
+                    type: String,
+                    default: ""
                 },
                 quantity: {
                     type: Number,
@@ -26,6 +40,34 @@ const orderSchema = new mongoose.Schema(
                 }
             }
         ],
+        delivery: {
+            email: String,
+            firstName: String,
+            lastName: String,
+            street: String,
+            city: String,
+            postal: String
+        },
+        subtotal: {
+            type: Number,
+            required: true,
+            min: 0
+        },
+        discount: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+        tax: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+        shipping: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
         totalAmount: {
             type: Number,
             required: true,

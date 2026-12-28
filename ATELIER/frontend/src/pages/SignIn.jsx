@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { validateEmail, validateRequired } from "../utils/formValidation";
+import axios from "axios";
 import "../styles/auth.css";
 import google from "../assets/google.png";
 
@@ -27,7 +28,7 @@ export default function SignIn() {
 
                 setForm({
                     email: credentials.email || "",
-                    password: credentials.password || "",
+                    password: "",
                 });
 
                 setRememberMe(true);
@@ -56,42 +57,32 @@ export default function SignIn() {
         setMessage("");
     };
 
-    const submit = (e) => {
-        e.preventDefault();
+    const submit = async (e) => {
+    e.preventDefault();
 
-        const errors = Object.keys(form).filter((field) =>
-            validateField(field)
+    const errors = Object.keys(form).filter((field) =>
+        validateField(field)
+    );
+
+    setTouched({
+        email: true,
+        password: true,
+    });
+
+    if (errors.length) return;
+
+    try {
+        const response = await axios.post(
+            `${import.meta.env.VITE_API_URL}/api/auth/login`,
+            {
+                email: form.email.trim(),
+                password: form.password,
+            }
         );
 
-        setTouched({
-            email: true,
-            password: true,
-        });
+        const { token, user } = response.data;
 
-        if (errors.length) return;
-
-        let users = [];
-
-        try {
-            users = JSON.parse(localStorage.getItem("users") || "[]");
-        } catch {
-            users = [];
-        }
-
-        const user =
-            Array.isArray(users) &&
-            users.find(
-                (x) =>
-                    x.email.toLowerCase() ===
-                        form.email.trim().toLowerCase() &&
-                    x.password === form.password
-            );
-
-        if (!user) {
-            setMessage("Email or password is incorrect.");
-            return;
-        }
-
+        localStorage.setItem("token", token);
         localStorage.setItem("currentUser", JSON.stringify(user));
 
         if (rememberMe) {
@@ -99,7 +90,6 @@ export default function SignIn() {
                 "rememberMe",
                 JSON.stringify({
                     email: form.email.trim(),
-                    password: form.password,
                 })
             );
         } else {
@@ -109,7 +99,13 @@ export default function SignIn() {
         window.dispatchEvent(new Event("authchange"));
 
         navigate("/");
-    };
+    } catch (error) {
+        setMessage(
+            error.response?.data?.message ||
+            "Unable to sign in. Please try again."
+        );
+    }
+};
 
     return (
         <main className="auth-screen">

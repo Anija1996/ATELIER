@@ -47,6 +47,7 @@ export default function Profile() {
     }, []);
 
     const logout = () => {
+        localStorage.removeItem("token");
         localStorage.removeItem("currentUser");
         window.dispatchEvent(new Event("authchange"));
         navigate("/signin");

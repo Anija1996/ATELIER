@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { validateEmail, validateName } from "../utils/formValidation";
+import axios from "axios";
 import "../styles/auth.css";
 
 const LIMITS = { firstName: 50, lastName: 50, email: 100, password: 64, confirmPassword: 64 };
@@ -55,11 +56,16 @@ export default function CreateAccount() {
         setMessage("");
     };
 
-    const submit = (e) => {
+    
+    const submit = async (e) => {
         e.preventDefault();
+
         const fields = ["firstName", "lastName", "email", "password", "confirmPassword"];
         const hasErrors = fields.some((field) => validateField(field));
-        setTouched(Object.fromEntries(fields.map((field) => [field, true])));
+
+        setTouched(
+            Object.fromEntries(fields.map((field) => [field, true]))
+        );
 
         if (hasErrors || !form.terms) {
             setMessage(
@@ -70,41 +76,26 @@ export default function CreateAccount() {
             return;
         }
 
-        let users = [];
-
         try {
-            users = JSON.parse(localStorage.getItem("users") || "[]");
-        } catch {
-            users = [];
+            const response = await axios.post(
+                `${import.meta.env.VITE_API_URL}/api/auth/register`,
+                {
+                    name: `${form.firstName.trim()} ${form.lastName.trim()}`,
+                    email: form.email.trim(),
+                    password: form.password
+                }
+            );
+
+            setMessage(response.data.message);
+
+            setTimeout(() => navigate("/signin"), 1000);
+
+        } catch (error) {
+            setMessage(
+                error.response?.data?.message ||
+                "Unable to create account. Please try again."
+            );
         }
-
-        if (
-            users.some(
-                (x) =>
-                    x.email.toLowerCase() ===
-                    form.email.trim().toLowerCase()
-            )
-        ) {
-            setMessage("Email ID already exists.");
-            return;
-        }
-
-        const user = {
-            name: `${form.firstName.trim()} ${form.lastName.trim()}`,
-            email: form.email.trim(),
-            password: form.password
-        };
-
-        localStorage.setItem(
-            "users",
-            JSON.stringify([...users, user])
-        );
-
-        setMessage(
-            "Account created successfully. Redirecting to sign in..."
-        );
-
-        setTimeout(() => navigate("/signin"), 1000);
     };
 
     const field = (name, type, placeholder) => (
