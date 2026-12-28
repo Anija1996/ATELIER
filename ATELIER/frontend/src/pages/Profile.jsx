@@ -1,49 +1,59 @@
+
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import axios from "axios";
 import "../styles/profile.css";
-
-const getOrdersKey = (user) => {
-    if (!user?.email) return null;
-
-    return `orders_${user.email.trim().toLowerCase()}`;
-};
 
 export default function Profile() {
     const navigate = useNavigate();
 
     const [user, setUser] = useState(null);
     const [orders, setOrders] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
     useEffect(() => {
-        try {
-            const savedUser = localStorage.getItem("currentUser");
-            const currentUser = savedUser
-                ? JSON.parse(savedUser)
-                : null;
+        const fetchProfile = async () => {
+            try {
+                const savedUser = localStorage.getItem("currentUser");
+                const currentUser = savedUser
+                    ? JSON.parse(savedUser)
+                    : null;
 
-            setUser(currentUser);
+                const token = localStorage.getItem("token");
 
-            const ordersKey = getOrdersKey(currentUser);
+                setUser(currentUser);
 
-            if (!ordersKey) {
-                setOrders([]);
-                return;
+                if (!currentUser || !token) {
+                    setOrders([]);
+                    return;
+                }
+
+                const response = await axios.get(
+                    `${import.meta.env.VITE_API_URL}/api/orders/my`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${token}`
+                        }
+                    }
+                );
+
+                if (!response.data.success) {
+                    throw new Error("Failed to load orders.");
+                }
+
+                setOrders(response.data.orders || []);
+            } catch (error) {
+                setError(
+                    error.response?.data?.message ||
+                    "Unable to load your orders. Please try again."
+                );
+            } finally {
+                setLoading(false);
             }
+        };
 
-            const savedOrders = localStorage.getItem(ordersKey);
-            const parsedOrders = savedOrders
-                ? JSON.parse(savedOrders)
-                : [];
-
-            setOrders(
-                Array.isArray(parsedOrders)
-                    ? parsedOrders
-                    : []
-            );
-        } catch {
-            setUser(null);
-            setOrders([]);
-        }
+        fetchProfile();
     }, []);
 
     const logout = () => {
@@ -182,7 +192,15 @@ export default function Profile() {
                         </div>
 
                         <div className="profile-orders">
-                            {orders.length === 0 ? (
+                            {loading ? (
+                                <div className="profile-no-orders">
+                                    <p>Loading your orders...</p>
+                                </div>
+                            ) : error ? (
+                                <div className="profile-no-orders">
+                                    <p>{error}</p>
+                                </div>
+                            ) : orders.length === 0 ? (
                                 <div className="profile-no-orders">
                                     <h3>No orders yet</h3>
                                     <p>
@@ -199,21 +217,21 @@ export default function Profile() {
                                 orders.map((order) => (
                                     <section
                                         className="profile-order-group"
-                                        key={order.id}
+                                        key={order._id}
                                     >
                                         <div className="profile-order-number">
                                             <span>
-                                                ORDER #{order.id}
+                                                ORDER #{order._id}
                                             </span>
                                             <span>
-                                                {order.status || "Ordered"}
+                                                {order.status || "pending"}
                                             </span>
                                         </div>
 
                                         {order.items?.map((item, index) => (
                                             <article
                                                 className="profile-order-card"
-                                                key={`${order.id}-${item.id}-${item.size}-${item.color}-${index}`}
+                                                key={`${order._id}-${item.productId}-${item.size}-${item.color}-${index}`}
                                             >
                                                 <div className="profile-order-image">
                                                     {item.image ? (
@@ -233,17 +251,11 @@ export default function Profile() {
                                                                 {item.name}
                                                             </h3>
 
-                                                            {item.color && (
+                                                            {(item.color || item.size) && (
                                                                 <p>
-                                                                    Color:{" "}
-                                                                    {item.color}
-                                                                    {item.size && (
-                                                                        <>
-                                                                            {" | "}
-                                                                            Size:{" "}
-                                                                            {item.size}
-                                                                        </>
-                                                                    )}
+                                                                    {item.color && `Color: ${item.color}`}
+                                                                    {item.color && item.size && " | "}
+                                                                    {item.size && `Size: ${item.size}`}
                                                                 </p>
                                                             )}
 
@@ -255,18 +267,17 @@ export default function Profile() {
 
                                                         <strong>
                                                             $
-                                                            {Math.round(
+                                                            {(
                                                                 item.price *
-                                                                    item.quantity *
-                                                                    100
-                                                            ) / 100}
+                                                                item.quantity
+                                                            ).toFixed(2)}
                                                         </strong>
                                                     </div>
 
                                                     <div className="profile-order-bottom">
                                                         <span>
                                                             {new Date(
-                                                                order.date
+                                                                order.createdAt
                                                             ).toLocaleDateString()}
                                                         </span>
 
@@ -274,7 +285,7 @@ export default function Profile() {
                                                             type="button"
                                                             onClick={() =>
                                                                 navigate(
-                                                                    `/order/${order.id}`
+                                                                    `/order/${order._id}`
                                                                 )
                                                             }
                                                         >
@@ -294,47 +305,51 @@ export default function Profile() {
                         <h2>Recent Orders</h2>
 
                         <div className="profile-recent-list">
-                            {orders.length === 0 ? (
+                            {loading ? (
+                                <p className="profile-no-recent-orders">
+                                    Loading orders...
+                                </p>
+                            ) : error ? (
+                                <p className="profile-no-recent-orders">
+                                    Unable to load recent orders.
+                                </p>
+                            ) : orders.length === 0 ? (
                                 <p className="profile-no-recent-orders">
                                     No recent orders.
                                 </p>
                             ) : (
-                                orders
-                                    .slice(0, 2)
-                                    .map((order) => {
-                                        const firstItem = order.items?.[0];
+                                orders.slice(0, 2).map((order) => {
+                                    const firstItem = order.items?.[0];
 
-                                        return (
-                                            <article
-                                                className="profile-recent-order"
-                                                key={order.id}
-                                            >
-                                                <div className="profile-recent-image">
-                                                    {firstItem?.image && (
-                                                        <img
-                                                            src={firstItem.image}
-                                                            alt={firstItem.name}
-                                                        />
-                                                    )}
-                                                </div>
+                                    return (
+                                        <article
+                                            className="profile-recent-order"
+                                            key={order._id}
+                                        >
+                                            <div className="profile-recent-image">
+                                                {firstItem?.image && (
+                                                    <img
+                                                        src={firstItem.image}
+                                                        alt={firstItem.name}
+                                                    />
+                                                )}
+                                            </div>
 
-                                                <div className="profile-recent-info">
-                                                    <strong>
-                                                        Order #{order.id}
-                                                    </strong>
-                                                    <p>
-                                                        {firstItem?.name ||
-                                                            "Order"}
-                                                    </p>
-                                                </div>
+                                            <div className="profile-recent-info">
+                                                <strong>
+                                                    Order #{order._id}
+                                                </strong>
+                                                <p>
+                                                    {firstItem?.name || "Order"}
+                                                </p>
+                                            </div>
 
-                                                <span className="profile-status">
-                                                    {order.status ||
-                                                        "Ordered"}
-                                                </span>
-                                            </article>
-                                        );
-                                    })
+                                            <span className="profile-status">
+                                                {order.status || "pending"}
+                                            </span>
+                                        </article>
+                                    );
+                                })
                             )}
                         </div>
                     </section>
