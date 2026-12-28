@@ -1,49 +1,60 @@
+
 import { useEffect, useState } from "react";
+import axios from "axios";
 import { useNavigate, useParams } from "react-router-dom";
 import "../styles/profile.css";
-
-const getOrdersKey = (user) => {
-    if (!user?.email) return null;
-
-    return `orders_${user.email.trim().toLowerCase()}`;
-};
 
 export default function OrderInvoice() {
     const { id } = useParams();
     const navigate = useNavigate();
 
     const [order, setOrder] = useState(null);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        try {
-            const savedUser = localStorage.getItem("currentUser");
-            const user = savedUser
-                ? JSON.parse(savedUser)
-                : null;
+        const fetchOrder = async () => {
+            try {
+                const token = localStorage.getItem("token");
 
-            const ordersKey = getOrdersKey(user);
+                if (!token) {
+                    navigate("/signin");
+                    return;
+                }
 
-            if (!ordersKey) {
+                const response = await axios.get(
+                    `${import.meta.env.VITE_API_URL}/api/orders/my`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${token}`,
+                        },
+                    }
+                );
+
+                const orders = response.data.orders || [];
+
+                const foundOrder = orders.find(
+                    (item) => String(item._id) === String(id)
+                );
+
+                setOrder(foundOrder || null);
+            } catch (error) {
+                console.error("Failed to fetch invoice:", error);
                 setOrder(null);
-                return;
+            } finally {
+                setLoading(false);
             }
+        };
 
-            const savedOrders = localStorage.getItem(ordersKey);
-            const orders = savedOrders
-                ? JSON.parse(savedOrders)
-                : [];
+        fetchOrder();
+    }, [id, navigate]);
 
-            const foundOrder = Array.isArray(orders)
-                ? orders.find(
-                    (item) => String(item.id) === String(id)
-                )
-                : null;
-
-            setOrder(foundOrder || null);
-        } catch {
-            setOrder(null);
-        }
-    }, [id]);
+    if (loading) {
+        return (
+            <main className="profile-page profile-guest">
+                <h1>Loading Invoice...</h1>
+            </main>
+        );
+    }
 
     if (!order) {
         return (
@@ -63,11 +74,10 @@ export default function OrderInvoice() {
         );
     }
 
-    const total = order.items?.reduce(
-        (sum, item) =>
-            sum + item.price * item.quantity,
-        0
-    ) || 0;
+    const delivery = order.delivery || {};
+
+    const formatPrice = (price) =>
+        `$${Number(price || 0).toFixed(2)}`;
 
     return (
         <main className="profile-page">
@@ -86,9 +96,7 @@ export default function OrderInvoice() {
 
             <section className="profile-desktop-header">
                 <h1>Order Invoice</h1>
-                <p>
-                    Thank you for your order.
-                </p>
+                <p>Thank you for your order.</p>
             </section>
 
             <section className="invoice-page">
@@ -100,19 +108,19 @@ export default function OrderInvoice() {
 
                     <div className="invoice-order-info">
                         <strong>
-                            ORDER #{order.id}
+                            ORDER #{order._id}
                         </strong>
 
                         <span>
-                            {order.date
+                            {order.createdAt
                                 ? new Date(
-                                    order.date
+                                    order.createdAt
                                 ).toLocaleDateString()
                                 : ""}
                         </span>
 
                         <span>
-                            {order.status || "Ordered"}
+                            {order.status || "pending"}
                         </span>
                     </div>
                 </div>
@@ -123,7 +131,7 @@ export default function OrderInvoice() {
                     {order.items?.map((item, index) => (
                         <article
                             className="invoice-item"
-                            key={`${order.id}-${item.id}-${item.size}-${item.color}-${index}`}
+                            key={`${order._id}-${index}`}
                         >
                             <div className="invoice-item-image">
                                 {item.image ? (
@@ -137,34 +145,23 @@ export default function OrderInvoice() {
                             </div>
 
                             <div className="invoice-item-details">
-                                <h3>
-                                    {item.name}
-                                </h3>
+                                <h3>{item.name}</h3>
 
                                 {item.color && (
-                                    <p>
-                                        Color: {item.color}
-                                    </p>
+                                    <p>Color: {item.color}</p>
                                 )}
 
                                 {item.size && (
-                                    <p>
-                                        Size: {item.size}
-                                    </p>
+                                    <p>Size: {item.size}</p>
                                 )}
 
-                                <p>
-                                    Quantity: {item.quantity}
-                                </p>
+                                <p>Quantity: {item.quantity}</p>
                             </div>
 
                             <strong className="invoice-item-price">
-                                $
-                                {Math.round(
-                                    item.price *
-                                        item.quantity *
-                                        100
-                                ) / 100}
+                                {formatPrice(
+                                    item.price * item.quantity
+                                )}
                             </strong>
                         </article>
                     ))}
@@ -173,14 +170,48 @@ export default function OrderInvoice() {
                 <div className="invoice-divider" />
 
                 <div className="invoice-total">
-                    <span>TOTAL</span>
+                    <span>Subtotal</span>
+                    <strong>{formatPrice(order.subtotal)}</strong>
+                </div>
 
+                <div className="invoice-total">
+                    <span>Discount</span>
                     <strong>
-                        $
-                        {Math.round(
-                            total * 100
-                        ) / 100}
+                        -{formatPrice(order.discount)}
                     </strong>
+                </div>
+
+                <div className="invoice-total">
+                    <span>Tax</span>
+                    <strong>{formatPrice(order.tax)}</strong>
+                </div>
+
+                <div className="invoice-total">
+                    <span>Shipping</span>
+                    <strong>{formatPrice(order.shipping)}</strong>
+                </div>
+
+                <div className="invoice-total">
+                    <span>TOTAL</span>
+                    <strong>
+                        {formatPrice(order.totalAmount)}
+                    </strong>
+                </div>
+
+                <div className="invoice-divider" />
+
+                <div className="invoice-delivery">
+                    <h3>DELIVERY DETAILS</h3>
+
+                    <p>
+                        {delivery.firstName} {delivery.lastName}
+                    </p>
+
+                    <p>{delivery.email}</p>
+                    <p>{delivery.street}</p>
+                    <p>
+                        {delivery.city}, {delivery.postal}
+                    </p>
                 </div>
 
                 <div className="invoice-actions">
