@@ -1,3 +1,4 @@
+
 import Product from "../models/Product.js";
 
 // GET /api/products
@@ -40,7 +41,32 @@ export const getProducts = async (req, res, next) => {
 // GET /api/products/:id
 export const getProductById = async (req, res, next) => {
     try {
-        const product = await Product.findById(req.params.id);
+        const productId = req.params.id;
+
+        const conditions = [];
+
+        if (/^\d+$/.test(productId)) {
+            conditions.push({
+                id: Number(productId)
+            });
+        }
+
+        if (/^[0-9a-fA-F]{24}$/.test(productId)) {
+            conditions.push({
+                _id: productId
+            });
+        }
+
+        if (conditions.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found"
+            });
+        }
+
+        const product = await Product.findOne({
+            $or: conditions
+        });
 
         if (!product) {
             return res.status(404).json({
